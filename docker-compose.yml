@@ -1,0 +1,59 @@
+name: htc-datendienst
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: datendienst
+      POSTGRES_USER: datendienst
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env}
+      TZ: ${TZ:-Europe/Vienna}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [intern]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datendienst -d datendienst"]
+      interval: 10s
+      retries: 10
+
+  sync:
+    build: .
+    restart: unless-stopped
+    command: ["python", "-m", "app.sync", "scheduler"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://datendienst:${POSTGRES_PASSWORD}@db:5432/datendienst
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/service-account.json
+    volumes:
+      - ./secrets:/secrets:ro
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [intern]
+
+  mcp:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://datendienst:${POSTGRES_PASSWORD}@db:5432/datendienst
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [intern, traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.datendienst.rule=Host(`${MCP_PUBLIC_HOST}`)
+      - traefik.http.routers.datendienst.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.datendienst.tls=true
+      - traefik.http.routers.datendienst.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.services.datendienst.loadbalancer.server.port=8000
+
+volumes:
+  pgdata:
+
+networks:
+  intern:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

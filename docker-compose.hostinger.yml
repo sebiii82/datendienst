@@ -1,0 +1,118 @@
+services:
+  init:
+    image: alpine:3.20
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        umask 022
+        if [ ! -s /secrets/pg_password ]; then
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/pg_password
+        fi
+        if [ ! -s /secrets/mcp_token ]; then
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/mcp_token
+          echo "Neues MCP-Token erzeugt. Connector-URL: https://${PUBLIC_HOST}/mcp/$$(cat /secrets/mcp_token)"
+        fi
+        chmod 444 /secrets/pg_password /secrets/mcp_token
+    volumes:
+      - secrets:/secrets
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=datendienst
+      - POSTGRES_USER=datendienst
+      - POSTGRES_PASSWORD_FILE=/secrets/pg_password
+      - TZ=Europe/Vienna
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - secrets:/secrets:ro
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datendienst -d datendienst"]
+      interval: 10s
+      retries: 10
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  sync:
+    image: python:3.13-slim
+    restart: unless-stopped
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PIP_ROOT_USER_ACTION=ignore
+      - TZ=Europe/Vienna
+      - POSTGRES_PASSWORD_FILE=/secrets/pg_password
+      - MCP_TOKEN_FILE=/secrets/mcp_token
+      - MCP_PUBLIC_HOST=${PUBLIC_HOST}
+      - GSC_SITES=${GSC_SITES}
+      - BING_SITES=${BING_SITES}
+      - GA4_PROPERTIES=${GA4_PROPERTIES}
+      - SYNC_HOUR=${SYNC_HOUR}
+      - GOOGLE_SERVICE_ACCOUNT=${GOOGLE_SERVICE_ACCOUNT}
+      - BING_API_KEY=${BING_API_KEY}
+      - APP_MODULE=app.sync scheduler
+      - CODE_REPO=${CODE_REPO:-sebiii82/htc-datendienst}
+      - CODE_REF=${CODE_REF:-main}
+    command: &boot
+      - sh
+      - -c
+      - |
+        set -e
+        rm -rf /src /srv
+        python -c "import io,os,tarfile,urllib.request; ref=os.environ.get('CODE_REF') or 'main'; data=urllib.request.urlopen('https://codeload.github.com/'+os.environ['CODE_REPO']+'/tar.gz/'+ref,timeout=60).read(); tarfile.open(fileobj=io.BytesIO(data),mode='r:gz').extractall('/src',filter='data'); print('Code geladen:',os.environ['CODE_REPO'],ref,flush=True)"
+        mv /src/* /srv
+        cd /srv
+        pip install -q --cache-dir /pipcache -r requirements.txt
+        exec python -m $${APP_MODULE}
+    volumes:
+      - secrets:/secrets:ro
+      - pipcache:/pipcache
+    depends_on:
+      db:
+        condition: service_healthy
+    labels:
+      - traefik.enable=false
+    logging: *logging
+
+  mcp:
+    image: python:3.13-slim
+    restart: unless-stopped
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PIP_ROOT_USER_ACTION=ignore
+      - TZ=Europe/Vienna
+      - POSTGRES_PASSWORD_FILE=/secrets/pg_password
+      - MCP_TOKEN_FILE=/secrets/mcp_token
+      - MCP_PUBLIC_HOST=${PUBLIC_HOST}
+      - APP_MODULE=app.server
+      - CODE_REPO=${CODE_REPO:-sebiii82/htc-datendienst}
+      - CODE_REF=${CODE_REF:-main}
+    command: *boot
+    volumes:
+      - secrets:/secrets:ro
+      - pipcache:/pipcache
+    depends_on:
+      db:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.datendienst.rule=Host(`${PUBLIC_HOST}`)
+      - traefik.http.routers.datendienst.entrypoints=websecure
+      - traefik.http.routers.datendienst.tls.certresolver=letsencrypt
+      - traefik.http.services.datendienst.loadbalancer.server.port=8000
+    logging: *logging
+
+volumes:
+  pgdata:
+  secrets:
+  pipcache:
+

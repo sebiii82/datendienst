@@ -1,0 +1,8 @@
+mcp==2.3.0
+uvicorn==0.54.0
+pydantic==2.13.5
+psycopg[binary]==3.3.9
+google-api-python-client==2.202.0
+google-auth==2.63.1
+google-analytics-data==0.23.3
+requests==2.34.2
