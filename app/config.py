@@ -2,8 +2,8 @@
 
 Geheimnisse kommen nie aus dem Code:
 - Datenbank-Passwort und MCP-Token erzeugt der init-Container beim ersten Start in /secrets.
-- Der Google-Dienstkonto-Schlüssel kommt als GOOGLE_SERVICE_ACCOUNT (JSON in einer Zeile oder Base64)
-  oder als Datei (GOOGLE_APPLICATION_CREDENTIALS).
+- Google-Dienstkonto-Schlüssel und Bing-Key werden über die Einrichtungsseite (/setup/<token>) in
+  /keys gespeichert. Alternativ: GOOGLE_SERVICE_ACCOUNT (JSON oder Base64) bzw. BING_API_KEY.
 """
 import base64
 import os
@@ -46,7 +46,18 @@ def _google_credentials() -> str:
         target.touch(mode=0o600, exist_ok=True)
         target.write_text(text)
         return str(target)
+    keys_file = Path(os.getenv("KEYS_DIR", "/keys")) / "google-service-account.json"
+    if keys_file.exists():
+        return str(keys_file)
     return os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "/secrets/service-account.json")
+
+
+def _bing_key() -> str:
+    key = os.getenv("BING_API_KEY", "").strip()
+    if key:
+        return key
+    f = Path(os.getenv("KEYS_DIR", "/keys")) / "bing_api_key"
+    return f.read_text().strip() if f.exists() else ""
 
 
 @dataclass(frozen=True)
@@ -57,7 +68,7 @@ class Config:
 
     gsc_sites: list[str] = field(default_factory=lambda: _list("GSC_SITES"))
     bing_sites: list[str] = field(default_factory=lambda: _list("BING_SITES"))
-    bing_api_key: str = field(default_factory=lambda: os.getenv("BING_API_KEY", "").strip())
+    bing_api_key: str = field(default_factory=_bing_key)
     ga4_properties: dict[str, str] = field(default_factory=lambda: _pairs("GA4_PROPERTIES"))
 
     sync_hour: int = field(default_factory=lambda: int(os.getenv("SYNC_HOUR", "6")))

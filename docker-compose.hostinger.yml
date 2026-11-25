@@ -13,8 +13,10 @@ services:
         fi
         if [ ! -s /secrets/mcp_token ]; then
           head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/mcp_token
-          echo "Neues MCP-Token erzeugt. Connector-URL: https://${PUBLIC_HOST}/mcp/$$(cat /secrets/mcp_token)"
+          echo "Neues MCP-Token erzeugt."
         fi
+        echo "Connector-URL:     https://${PUBLIC_HOST}/mcp/$$(cat /secrets/mcp_token)"
+        echo "Einrichtungsseite: https://${PUBLIC_HOST}/setup/$$(cat /secrets/mcp_token)"
         chmod 444 /secrets/pg_password /secrets/mcp_token
     volumes:
       - secrets:/secrets
@@ -75,6 +77,7 @@ services:
         exec python -m $${APP_MODULE}
     volumes:
       - secrets:/secrets:ro
+      - keys:/keys:ro
       - pipcache:/pipcache
     depends_on:
       db:
@@ -99,6 +102,7 @@ services:
     command: *boot
     volumes:
       - secrets:/secrets:ro
+      - keys:/keys
       - pipcache:/pipcache
     depends_on:
       db:
@@ -114,5 +118,6 @@ services:
 volumes:
   pgdata:
   secrets:
+  keys:
   pipcache:
 

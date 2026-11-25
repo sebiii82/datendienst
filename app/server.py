@@ -16,7 +16,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from . import config, db, queries
+from . import config, db, queries, setup
 
 log = logging.getLogger("server")
 cfg = config.load()
@@ -179,6 +179,8 @@ class TokenGate:
         path = scope.get("path", "")
         if path == "/healthz":
             return await _plain(send, 200, b"ok")
+        if path == f"/setup/{self.token}":
+            return await setup.handle(scope, receive, send)
         if path == self.prefix or path.startswith(self.prefix + "/"):
             scope = dict(scope, path="/mcp" + path[len(self.prefix):], raw_path=None)
             return await self.app(scope, receive, send)

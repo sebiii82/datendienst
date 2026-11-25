@@ -112,6 +112,20 @@ Die URL enthält das Token: wie ein Passwort behandeln. Wer sie kennt, kann die 
 Clients, die einen Header setzen können, verwenden stattdessen `https://data.htc.at/mcp` mit
 `Authorization: Bearer <MCP_TOKEN>`.
 
+## Betrieb auf Hostinger (Docker Manager)
+
+Auf dem VPS läuft das Projekt `datendienst` aus `docker-compose.hostinger.yml`. Die Container laden den
+Code beim Start aus diesem Repo (`CODE_REPO`, `CODE_REF`). **Update:** pushen, dann das Projekt im
+Docker Manager neu starten.
+
+- Datenbank-Passwort und MCP-Token erzeugt der Container `init` beim ersten Start selbst.
+- In den Logs von `init` stehen die **Connector-URL** und die **Einrichtungsseite**
+  (`https://datendienst.srv1997007.hstgr.cloud/setup/<token>`).
+- Auf der Einrichtungsseite trägst du den Google-Dienstkonto-Schlüssel (JSON-Datei) und den
+  Bing-API-Key ein. Sie werden im Volume `keys` gespeichert, nicht in Umgebungsvariablen
+  (hPanel erlaubt dort nur 255 Zeichen pro Wert). Die Seite zeigt gespeicherte Schlüssel nie an.
+  Innerhalb einer Minute nach dem Speichern startet der Abruf.
+
 ## Werkzeuge für Claude
 
 | Werkzeug | Inhalt |
