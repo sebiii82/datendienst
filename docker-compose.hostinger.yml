@@ -60,7 +60,7 @@ services:
       - GOOGLE_SERVICE_ACCOUNT=${GOOGLE_SERVICE_ACCOUNT}
       - BING_API_KEY=${BING_API_KEY}
       - APP_MODULE=app.sync scheduler
-      - CODE_REPO=${CODE_REPO:-sebiii82/htc-datendienst}
+      - CODE_REPO=${CODE_REPO:-sebiii82/datendienst}
       - CODE_REF=${CODE_REF:-main}
     command: &boot
       - sh
@@ -94,7 +94,7 @@ services:
       - MCP_TOKEN_FILE=/secrets/mcp_token
       - MCP_PUBLIC_HOST=${PUBLIC_HOST}
       - APP_MODULE=app.server
-      - CODE_REPO=${CODE_REPO:-sebiii82/htc-datendienst}
+      - CODE_REPO=${CODE_REPO:-sebiii82/datendienst}
       - CODE_REF=${CODE_REF:-main}
     command: *boot
     volumes:
