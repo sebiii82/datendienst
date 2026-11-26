@@ -16,7 +16,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from . import config, db, queries, setup
+from . import config, db, setup
+from . import queries as qmod
 
 log = logging.getLogger("server")
 cfg = config.load()
@@ -40,17 +41,17 @@ Limit = Annotated[int | None, Field(description="Höchstzahl Zeilen, Standard 50
 
 
 def _with_conn(fn, **kwargs) -> dict:
-    with queries.connect(cfg.database_url) as conn:
+    with qmod.connect(cfg.database_url) as conn:
         try:
             return fn(conn, **kwargs)
-        except queries.QueryError as exc:
+        except qmod.QueryError as exc:
             return {"error": str(exc)}
 
 
 @mcp.tool(annotations=READ)
 def sources_overview() -> dict:
     """Welche Properties es gibt, ab und bis wann Daten vorliegen, und wie der letzte Abruf je Quelle lief."""
-    return _with_conn(queries.sources_overview)
+    return _with_conn(qmod.sources_overview)
 
 
 @mcp.tool(annotations=READ)
@@ -62,6 +63,7 @@ def search_performance(
     group_by: Annotated[list[Literal["date", "week", "month", "site", "query", "page", "device", "country"]] | None,
                         Field(description="Gruppierung, Standard ['date']")] = None,
     query_contains: Annotated[str | None, Field(description="Nur Suchanfragen, die diesen Text enthalten")] = None,
+    queries: Annotated[list[str] | None, Field(description="Nur genau diese Suchanfragen (Groß-/Kleinschreibung egal), z. B. ['stickerei wien']")] = None,
     page_contains: Annotated[str | None, Field(description="Nur URLs, die diesen Text enthalten")] = None,
     device: Annotated[Literal["DESKTOP", "MOBILE", "TABLET"] | None, Field(description="Gerätetyp")] = None,
     country: Annotated[str | None, Field(description="Ländercode ISO-3, klein, z. B. 'aut', 'deu'")] = None,
@@ -74,8 +76,8 @@ def search_performance(
     Nur nach Zeit und site gruppiert = exakte Summen der Search Console.
     Mit query/page/device/country = Detaildaten (ohne anonymisierte Suchanfragen, daher etwas kleinere Summen).
     """
-    return _with_conn(queries.gsc_performance, sites=sites, preset=preset, date_from=date_from, date_to=date_to,
-                      group_by=group_by, query_contains=query_contains, page_contains=page_contains,
+    return _with_conn(qmod.gsc_performance, sites=sites, preset=preset, date_from=date_from, date_to=date_to,
+                      group_by=group_by, query_contains=query_contains, queries=queries, page_contains=page_contains,
                       device=device, country=country, min_impressions=min_impressions, order_by=order_by,
                       limit=limit)
 
@@ -92,7 +94,7 @@ def search_performance_change(
     limit: Limit = None,
 ) -> dict:
     """Gewinner und Verlierer: vergleicht die letzten `days` Tage mit den `days` Tagen davor (Google Search Console)."""
-    return _with_conn(queries.gsc_change, dimension=dimension, sites=sites, days=days, date_to=date_to,
+    return _with_conn(qmod.gsc_change, dimension=dimension, sites=sites, days=days, date_to=date_to,
                       min_impressions=min_impressions, order_by=order_by, limit=limit)
 
 
@@ -110,7 +112,7 @@ def bing_performance(
     limit: Limit = None,
 ) -> dict:
     """Bing-Leistung: Klicks, Impressionen, CTR. Tageswerte je Site; Suchanfragen und Seiten in Wochenblöcken."""
-    return _with_conn(queries.bing_performance, sites=sites, preset=preset, date_from=date_from, date_to=date_to,
+    return _with_conn(qmod.bing_performance, sites=sites, preset=preset, date_from=date_from, date_to=date_to,
                       group_by=group_by, text_contains=text_contains, min_impressions=min_impressions,
                       order_by=order_by, limit=limit)
 
@@ -122,7 +124,7 @@ def bing_backlinks(
     limit: Limit = None,
 ) -> dict:
     """Eingehende Links je Zielseite laut Bing (Stand des letzten Abrufs)."""
-    return _with_conn(queries.bing_links, sites=sites, page_contains=page_contains, limit=limit)
+    return _with_conn(qmod.bing_links, sites=sites, page_contains=page_contains, limit=limit)
 
 
 @mcp.tool(annotations=READ)
@@ -139,7 +141,7 @@ def analytics_landing_pages(
     limit: Limit = None,
 ) -> dict:
     """Google Analytics 4: Sitzungen, engagierte Sitzungen, Schlüsselereignisse, Umsatz je Landingpage und Kanal."""
-    return _with_conn(queries.ga4_landing, properties=properties, preset=preset, date_from=date_from,
+    return _with_conn(qmod.ga4_landing, properties=properties, preset=preset, date_from=date_from,
                       date_to=date_to, group_by=group_by, landing_contains=landing_contains, channel=channel,
                       order_by=order_by, limit=limit)
 
@@ -158,7 +160,7 @@ def analytics_key_events(
     limit: Limit = None,
 ) -> dict:
     """Google Analytics 4: Schlüsselereignisse (z. B. Anfragen, Käufe) nach Ereignis, Landingpage und Kanal."""
-    return _with_conn(queries.ga4_key_events, properties=properties, preset=preset, date_from=date_from,
+    return _with_conn(qmod.ga4_key_events, properties=properties, preset=preset, date_from=date_from,
                       date_to=date_to, group_by=group_by, event_name=event_name,
                       landing_contains=landing_contains, channel=channel, limit=limit)
 

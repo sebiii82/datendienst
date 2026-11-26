@@ -102,10 +102,11 @@ GSC_METRICS = """
 
 
 def gsc_performance(conn, sites=None, preset=None, date_from=None, date_to=None, group_by=None,
-                    query_contains=None, page_contains=None, device=None, country=None,
+                    query_contains=None, queries=None, page_contains=None, device=None, country=None,
                     min_impressions=None, order_by=None, limit=None) -> dict:
     group_by = group_by or ["date"]
-    needs_detail = (set(group_by) - set(GSC_SITE_DIMS)) or query_contains or page_contains or device or country
+    queries = [q.strip().lower() for q in (queries or []) if q and q.strip()]
+    needs_detail = (set(group_by) - set(GSC_SITE_DIMS)) or query_contains or queries or page_contains or device or country
     table = "gsc_detail_daily" if needs_detail else "gsc_site_daily"
     start, end = resolve_range(conn, "gsc_site_daily", "site", sites, preset, date_from, date_to)
     selects, groups = _group_sql(group_by, GSC_DETAIL_DIMS if needs_detail else GSC_SITE_DIMS)
@@ -114,6 +115,8 @@ def gsc_performance(conn, sites=None, preset=None, date_from=None, date_to=None,
         where.append("site = ANY(%s)"); params.append(sites)
     if query_contains:
         where.append("query ILIKE %s"); params.append(f"%{query_contains}%")
+    if queries:
+        where.append("lower(query) = ANY(%s)"); params.append(queries)
     if page_contains:
         where.append("page ILIKE %s"); params.append(f"%{page_contains}%")
     if device:

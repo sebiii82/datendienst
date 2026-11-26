@@ -137,6 +137,9 @@ def main():
         out = queries.gsc_performance(conn, group_by=["month", "device"], query_contains="patch")
         assert {r["device"] for r in out["rows"]} == {"MOBILE", "DESKTOP"}
 
+        out = queries.gsc_performance(conn, group_by=["month", "query"], queries=["Kappen besticken", "stickerei wien"])
+        assert {r["query"] for r in out["rows"]} == {"kappen besticken", "stickerei wien"}, out["rows"]
+
         out = queries.gsc_change(conn, dimension="query", days=7)
         assert out["previous_period"] == {"from": "2026-11-07", "to": "2026-11-13"}, out
         assert len(out["rows"]) == 3 and "clicks_change" in out["rows"][0]
