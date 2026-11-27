@@ -15,9 +15,12 @@ services:
           head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/mcp_token
           echo "Neues MCP-Token erzeugt."
         fi
+        if [ ! -s /secrets/umami_secret ]; then
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/umami_secret
+        fi
         echo "Connector-URL:     https://${PUBLIC_HOST}/mcp/$$(cat /secrets/mcp_token)"
         echo "Einrichtungsseite: https://${PUBLIC_HOST}/setup/$$(cat /secrets/mcp_token)"
-        chmod 444 /secrets/pg_password /secrets/mcp_token
+        chmod 444 /secrets/pg_password /secrets/mcp_token /secrets/umami_secret
     volumes:
       - secrets:/secrets
 
@@ -113,6 +116,53 @@ services:
       - traefik.http.routers.datendienst.entrypoints=websecure
       - traefik.http.routers.datendienst.tls.certresolver=letsencrypt
       - traefik.http.services.datendienst.loadbalancer.server.port=8000
+    logging: *logging
+
+  # Cookielose Besucherstatistik (Umami), eigene Datenbank "umami" im selben Postgres.
+  umami-dbinit:
+    image: postgres:16-alpine
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        export PGPASSWORD="$$(cat /secrets/pg_password)"
+        if ! psql -h db -U datendienst -d datendienst -tAc "SELECT 1 FROM pg_database WHERE datname='umami'" | grep -q 1; then
+          psql -h db -U datendienst -d datendienst -c "CREATE DATABASE umami"
+          echo "Datenbank umami angelegt."
+        fi
+    volumes:
+      - secrets:/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  umami:
+    image: docker.umami.is/umami-software/umami:latest
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Vienna
+      - TRACKER_SCRIPT_NAME=s.js
+      - DISABLE_TELEMETRY=1
+    command:
+      - sh
+      - -c
+      - |
+        export DATABASE_URL="postgresql://datendienst:$$(cat /secrets/pg_password)@db:5432/umami"
+        export APP_SECRET="$$(cat /secrets/umami_secret)"
+        exec sh scripts/start-docker.sh
+    volumes:
+      - secrets:/secrets:ro
+    depends_on:
+      umami-dbinit:
+        condition: service_completed_successfully
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.statistik.rule=Host(`${STATS_HOST}`)
+      - traefik.http.routers.statistik.entrypoints=websecure
+      - traefik.http.routers.statistik.tls.certresolver=letsencrypt
+      - traefik.http.services.statistik.loadbalancer.server.port=3000
     logging: *logging
 
 volumes:
